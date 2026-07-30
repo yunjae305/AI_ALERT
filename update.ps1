@@ -5,91 +5,29 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "AI-Notifier 업데이트를 확인 중..." -ForegroundColor Green
-
 $repo = "yunjae305/AI_ALERT"
 $branch = "main"
-$baseUrl = "https://raw.githubusercontent.com/$repo/$branch"
+$installerUrl = "https://raw.githubusercontent.com/$repo/$branch/install.ps1"
 
-if (-not (Test-Path -Path $InstallPath)) {
-    Write-Host "✗ 설치 경로를 찾을 수 없습니다: $InstallPath" -ForegroundColor Red
-    Write-Host "설치를 먼저 진행하세요." -ForegroundColor Yellow
+Write-Host ""
+Write-Host "AI-Notifier 를 최신 버전으로 갱신합니다..." -ForegroundColor Green
+Write-Host ""
+
+# Updating means re-running the installer rather than copying files over.
+# The scripts are only half of an install: the Claude Code hooks and the
+# Codex notify command also change between versions, and a file-only update
+# would leave an existing install pointing at the old configuration.
+try {
+    $code = (Invoke-WebRequest -Uri $installerUrl -UseBasicParsing).Content
+}
+catch {
+    Write-Host "설치 스크립트를 받지 못했습니다: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
 
-$tempDir = Join-Path $env:TEMP "AI-Notifier-update"
-if (Test-Path -Path $tempDir) {
-    Remove-Item -Path $tempDir -Recurse -Force
-}
-New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+# Run it as a script block, not a file. A downloaded .ps1 is blocked by the
+# default Restricted execution policy; a script block built from a string
+# is not.
+$installer = [scriptblock]::Create($code)
 
-# 업데이트할 파일들
-$files = @("codex-bridge.vbs", "notify.ps1", "README.md")
-
-$updatedFiles = @()
-$hasUpdates = $false
-
-foreach ($file in $files) {
-    try {
-        $url = "$baseUrl/$file"
-        $outFile = Join-Path $tempDir $file
-        $installedFile = Join-Path $InstallPath $file
-
-        Invoke-WebRequest -Uri $url -OutFile $outFile -UseBasicParsing
-
-        # 파일 비교
-        if (Test-Path -Path $installedFile) {
-            $installed = Get-Content -Path $installedFile -Raw
-            $remote = Get-Content -Path $outFile -Raw
-
-            if ($installed -ne $remote) {
-                Write-Host "✓ 업데이트 가능: $file" -ForegroundColor Green
-                $updatedFiles += $file
-                $hasUpdates = $true
-            }
-            else {
-                Write-Host "• 최신 버전: $file" -ForegroundColor Cyan
-            }
-        }
-        else {
-            Write-Host "✓ 새 파일: $file" -ForegroundColor Green
-            $updatedFiles += $file
-            $hasUpdates = $true
-        }
-    }
-    catch {
-        Write-Host "✗ 확인 실패: $file - $_" -ForegroundColor Red
-    }
-}
-
-if ($hasUpdates) {
-    Write-Host "`n업데이트 파일을 발견했습니다." -ForegroundColor Yellow
-    $confirm = Read-Host "업데이트를 진행하시겠습니까? (Y/n)"
-
-    if ($confirm -ne "n") {
-        foreach ($file in $updatedFiles) {
-            $source = Join-Path $tempDir $file
-            $dest = Join-Path $InstallPath $file
-
-            # 백업 생성
-            if (Test-Path -Path $dest) {
-                $backupPath = "$dest.backup"
-                Copy-Item -Path $dest -Destination $backupPath -Force
-            }
-
-            Copy-Item -Path $source -Destination $dest -Force
-            Write-Host "✓ 업데이트됨: $file" -ForegroundColor Green
-        }
-
-        Write-Host "`n업데이트 완료!" -ForegroundColor Green
-    }
-    else {
-        Write-Host "업데이트를 취소했습니다." -ForegroundColor Yellow
-    }
-}
-else {
-    Write-Host "`n최신 버전을 사용 중입니다." -ForegroundColor Green
-}
-
-# 임시 디렉토리 정리
-Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+& $installer -DestinationPath $InstallPath

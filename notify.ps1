@@ -5,6 +5,9 @@ param(
 
     [string]$PayloadFile = "",
 
+    # Codex passes its JSON notification as a single argument.
+    [string]$Payload = "",
+
     [string]$DisplayFile = ""
 )
 
@@ -45,32 +48,6 @@ function Get-PropertyValue {
     }
 
     return $property.Value
-}
-
-function Get-ProjectName {
-    param([string]$Path)
-
-    if ([string]::IsNullOrWhiteSpace($Path)) {
-        return ""
-    }
-
-    try {
-        $name = Split-Path -Leaf $Path.TrimEnd('\', '/')
-
-        # Do not show configuration/system directory names in notification titles.
-        if (
-            [string]::IsNullOrWhiteSpace($name) -or
-            $name.StartsWith(".") -or
-            $name -ieq "system32"
-        ) {
-            return ""
-        }
-
-        return $name
-    }
-    catch {
-        return ""
-    }
 }
 
 function Limit-Text {
@@ -337,16 +314,19 @@ $eventName = "Test"
 $compact = $false
 
 try {
-    $payload = ""
+    # Named $raw rather than $payload: PowerShell variable names are
+    # case-insensitive, so $payload would be the same variable as the
+    # $Payload parameter and would overwrite the value passed in.
+    $raw = ""
 
     if (-not [string]::IsNullOrWhiteSpace($PayloadFile)) {
         if (-not (Test-Path -LiteralPath $PayloadFile)) {
             throw "Payload file not found: $PayloadFile"
         }
 
-        $payload = Get-Content -Raw -Encoding UTF8 -LiteralPath $PayloadFile
+        $raw = Get-Content -Raw -Encoding UTF8 -LiteralPath $PayloadFile
 
-        # The Codex bridge writes temporary payload files into this queue.
+        # Temporary payload files are written into this queue.
         try {
             $resolvedPayload = (Resolve-Path -LiteralPath $PayloadFile).Path
             $resolvedQueue = (Resolve-Path -LiteralPath $queueDirectory).Path
@@ -359,18 +339,21 @@ try {
             # Cleanup failure is non-fatal.
         }
     }
+    elseif (-not [string]::IsNullOrWhiteSpace($Payload)) {
+        $raw = $Payload
+    }
     elseif ([Console]::IsInputRedirected) {
-        $payload = [Console]::In.ReadToEnd()
+        $raw = [Console]::In.ReadToEnd()
     }
 
     $data = $null
 
-    if (-not [string]::IsNullOrWhiteSpace($payload)) {
+    if (-not [string]::IsNullOrWhiteSpace($raw)) {
         try {
-            $data = $payload | ConvertFrom-Json -ErrorAction Stop
+            $data = $raw | ConvertFrom-Json -ErrorAction Stop
         }
         catch {
-            Write-AINLog "JSON parse error: $($_.Exception.Message) | Payload: $payload"
+            Write-AINLog "JSON parse error: $($_.Exception.Message) | Payload: $raw"
             $data = $null
         }
     }
@@ -385,9 +368,6 @@ try {
             $notifyType = [string](
                 Get-PropertyValue -Object $data -Name "type" -Default ""
             )
-            $projectName = Get-ProjectName -Path (
-                [string](Get-PropertyValue -Object $data -Name "cwd" -Default "")
-            )
             $lastMessage = [string](
                 Get-PropertyValue -Object $data -Name "last-assistant-message" -Default ""
             )
@@ -395,14 +375,8 @@ try {
             if ($notifyType -eq "agent-turn-complete") {
                 if (Test-NeedsInput -Text $lastMessage) {
                     $title = "입력 필요"
-                    $message = ""
                     $severity = "attention"
                     $compact = $true
-                }
-                else {
-                    if (-not [string]::IsNullOrWhiteSpace($projectName)) {
-                        $title += " · $projectName"
-                    }
                 }
             }
         }
@@ -416,9 +390,6 @@ try {
         if ($null -ne $data) {
             $eventName = [string](
                 Get-PropertyValue -Object $data -Name "hook_event_name" -Default "Unknown"
-            )
-            $projectName = Get-ProjectName -Path (
-                [string](Get-PropertyValue -Object $data -Name "cwd" -Default "")
             )
 
             switch ($eventName) {

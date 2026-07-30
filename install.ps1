@@ -16,7 +16,7 @@ Write-Host ""
 # ---------------------------------------------------------------
 # 1. 파일 다운로드
 # ---------------------------------------------------------------
-$files = @("notify.ps1", "codex-bridge.vbs", "update.ps1", "README.md")
+$files = @("notify.ps1", "update.ps1", "README.md")
 
 $tempDir = Join-Path $env:TEMP "AI-Notifier-install"
 if (Test-Path -LiteralPath $tempDir) {
@@ -48,23 +48,17 @@ foreach ($file in $files) {
 
 Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 
-# codex-bridge.vbs 는 notify.ps1 경로를 내부에 들고 있으므로
-# 기본 경로가 아닌 곳에 설치하면 그 경로를 바꿔 써야 한다.
-if ($DestinationPath -ne "C:\AI-Notifier") {
-    $bridgePath = Join-Path $DestinationPath "codex-bridge.vbs"
-    $bridge = Get-Content -LiteralPath $bridgePath -Raw -Encoding UTF8
-    $bridge = $bridge.Replace(
-        'C:\AI-Notifier\notify.ps1',
-        (Join-Path $DestinationPath "notify.ps1")
-    )
-    Set-Content -LiteralPath $bridgePath -Value $bridge -Encoding UTF8
+# Older installs shipped a codex-bridge.vbs that could not receive the JSON
+# payload. Remove it so nothing keeps pointing at it.
+$oldBridge = Join-Path $DestinationPath "codex-bridge.vbs"
+if (Test-Path -LiteralPath $oldBridge) {
+    Remove-Item -LiteralPath $oldBridge -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host "  설치 경로: $DestinationPath" -ForegroundColor Cyan
 Write-Host ""
 
 $notifyScript = Join-Path $DestinationPath "notify.ps1"
-$codexBridge = Join-Path $DestinationPath "codex-bridge.vbs"
 
 # ---------------------------------------------------------------
 # 2. Claude Code 설정 (~/.claude/settings.json)
@@ -154,10 +148,21 @@ try {
         Write-Host "  Codex가 설치되어 있지 않아 건너뜁니다." -ForegroundColor DarkGray
     }
     else {
+        # Codex appends its JSON notification as one more argument, so it
+        # binds to -Payload. It must not go through a .vbs bridge: Windows
+        # Script Host drops the quotes out of an argument and splits it on
+        # spaces, which leaves the JSON unparseable.
+        $escapedNotify = $notifyScript -replace '\\', '\\'
+
         $notifyBlock = "notify = [" + [Environment]::NewLine +
-                       '  "wscript.exe",' + [Environment]::NewLine +
-                       '  "' + ($codexBridge -replace '\\', '\\') + '"' +
-                       [Environment]::NewLine + "]"
+                       '  "powershell.exe",' + [Environment]::NewLine +
+                       '  "-NoProfile",' + [Environment]::NewLine +
+                       '  "-ExecutionPolicy", "Bypass",' + [Environment]::NewLine +
+                       '  "-STA",' + [Environment]::NewLine +
+                       '  "-WindowStyle", "Hidden",' + [Environment]::NewLine +
+                       '  "-File", "' + $escapedNotify + '",' + [Environment]::NewLine +
+                       '  "-Source", "Codex",' + [Environment]::NewLine +
+                       '  "-Payload"' + [Environment]::NewLine + "]"
 
         if (Test-Path -LiteralPath $codexConfig) {
             Copy-Item -LiteralPath $codexConfig `
