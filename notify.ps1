@@ -13,9 +13,18 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$utf8 = New-Object System.Text.UTF8Encoding($false)
-[Console]::InputEncoding = $utf8
-[Console]::OutputEncoding = $utf8
+# Setting these throws when the script runs without a console of its own,
+# which is how the hooks invoke it. ErrorActionPreference is already Stop,
+# so an unguarded failure here would kill the script before it can show a
+# notification or write to the log.
+try {
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [Console]::InputEncoding = $utf8
+    [Console]::OutputEncoding = $utf8
+}
+catch {
+    # Console encoding is a nicety; the payload is read as UTF-8 either way.
+}
 
 $baseDirectory = Join-Path $env:LOCALAPPDATA "AI-Notifier"
 $queueDirectory = Join-Path $baseDirectory "queue"
