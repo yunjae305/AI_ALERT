@@ -1,109 +1,124 @@
 # AI-Notifier (AI_ALERT)
 
-Claude Code와 Codex 완료 알림을 데스크톱에 표시하는 윈도우 알림 시스템입니다.
+Claude Code / Codex 가 응답을 마치거나 입력을 기다릴 때 데스크톱 알림을 띄웁니다.
 
-## 빠른 설치 (완전 자동)
+## 설치
 
-### PowerShell 실행 후:
+PowerShell 을 열고 아래 3줄을 그대로 붙여넣으세요.
 
 ```powershell
-$url = 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1'
-$script = Invoke-WebRequest -Uri $url -UseBasicParsing | Select-Object -ExpandProperty Content
-Invoke-Expression $script -ArgumentList @('-ProjectPath', 'C:\path\to\your\project\.claude')
+$p = "$env:TEMP\ai-notifier-install.ps1"
+Invoke-WebRequest 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1' -OutFile $p -UseBasicParsing
+& $p
 ```
 
-> **주의**: `C:\path\to\your\project\.claude`를 당신의 프로젝트 경로로 변경하세요
+설치 스크립트가 자동으로 처리하는 것:
 
-**이것만 하면 끝!** ✨
-- ✅ AI-Notifier 설치 완료
-- ✅ Claude Code 설정 자동 수정
-- ✅ 바로 사용 가능
+- `C:\AI-Notifier` 에 스크립트 설치
+- `%USERPROFILE%\.claude\settings.json` 에 Claude Code 훅 등록
+- `%USERPROFILE%\.codex\config.toml` 에 Codex `notify` 등록
+- 기존 설정 파일은 `.backup` 으로 백업
 
-## 설정 파일 수동 추가 (ProjectPath 없을 때)
+**설정 파일을 직접 고칠 필요는 없습니다.** 설치 후 Claude Code / Codex 를 재시작하면 됩니다.
 
-ProjectPath를 지정하지 않았다면 수동으로 추가하세요:
+다른 경로에 설치하려면:
 
-### Claude Code 설정
-
-`.claude/settings.json` 또는 `.claude/settings.local.json`에 추가:
-
-```json
-{
-  "hooks": {
-    "on-stop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\AI-Notifier\\notify.ps1 -Source Claude"
-  }
-}
+```powershell
+& $p -DestinationPath "D:\Tools\AI-Notifier"
 ```
 
 ## 업데이트
 
-설치 폴더에서 다음 명령어 실행:
-
 ```powershell
-.\update.ps1
+& "C:\AI-Notifier\update.ps1"
 ```
 
-## 수동 테스트
+## 테스트
 
 ```powershell
-# Claude Code 알림 테스트
 & "C:\AI-Notifier\notify.ps1" -Source Claude
-
-# Codex 알림 테스트
 & "C:\AI-Notifier\notify.ps1" -Source Codex
 ```
 
-## 기능
+## 등록되는 설정
 
-- ✓ 완전 자동 설치 (명령어만 입력)
-- ✓ 설정 파일 자동 수정
-- ✓ 간단한 제목 표시
-- ✓ 자동 닫기 (9초)
-- ✓ 클릭으로 닫기 가능
-- ✓ 에러 발생 시 자동 폴백
-- ✓ 로그 기록
-- ✓ **자동 업데이트** (GitHub 연동)
+설치 스크립트가 아래 내용을 자동으로 써 넣습니다. 참고용이며 직접 입력할 필요는 없습니다.
+
+`%USERPROFILE%\.claude\settings.json`
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File \"C:\\AI-Notifier\\notify.ps1\" -Source Claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`Stop` 외에 `PermissionRequest`, `Elicitation`, `StopFailure`, `Notification` 도 같은 방식으로 등록됩니다.
+
+`%USERPROFILE%\.codex\config.toml`
+
+```toml
+notify = [
+  "wscript.exe",
+  "C:\\AI-Notifier\\codex-bridge.vbs"
+]
+```
+
+## 동작
+
+| 상황 | 표시 |
+| --- | --- |
+| 응답 완료 | `Claude Code 응답 완료` / `Codex 응답 완료` |
+| 질문으로 끝남 | `입력 필요` (작은 창) |
+| 승인 필요 | `Claude Code 승인 필요` + 도구 설명 |
+| 작업 실패 | `Claude Code 작업 실패` + 오류 |
+
+- 9초 후 자동으로 닫히고, 클릭해도 닫힙니다.
+- 오류가 나도 알림 자체는 뜨고, 상세 내용은 로그에만 남습니다.
+
+## 문제 해결
+
+로그 확인:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\AI-Notifier\events.log" -Tail 20
+```
+
+알림이 안 뜰 때:
+
+```powershell
+# 1. 스크립트가 설치됐는지
+Test-Path "C:\AI-Notifier\notify.ps1"
+
+# 2. 직접 실행해보기 (창이 떠야 정상)
+& "C:\AI-Notifier\notify.ps1"
+
+# 3. 훅이 등록됐는지
+(Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw | ConvertFrom-Json).hooks.Stop
+```
+
+> `.\notify.ps1` 은 현재 폴더에 파일이 있을 때만 동작합니다. 다른 폴더에서는 `& "C:\AI-Notifier\notify.ps1"` 처럼 전체 경로를 쓰세요.
 
 ## 파일 구조
 
 ```
 C:\AI-Notifier\
-├── install.ps1          # 자동 설치 + 설정 수정 스크립트
-├── update.ps1           # 자동 업데이트 스크립트
-├── notify.ps1           # 메인 알림 스크립트
-├── codex-bridge.vbs     # Codex 연동 브릿지
-├── README.md            # 이 파일
-└── .claude/
-    └── settings.local.json
-```
-
-## 문제 해결
-
-### 알림이 표시되지 않는 경우
-
-1. 로그 파일 확인:
-   ```powershell
-   Get-Content "$env:LOCALAPPDATA\AI-Notifier\events.log" -Tail 20
-   ```
-
-2. 수동 테스트:
-   ```powershell
-   & "C:\AI-Notifier\notify.ps1"
-   ```
-
-3. PowerShell 실행 정책 확인:
-   ```powershell
-   Get-ExecutionPolicy
-   ```
-
-### 설정 파일이 수정되지 않은 경우
-
-프로젝트 경로를 명시적으로 지정하세요:
-
-```powershell
-$url = 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1'
-$script = Invoke-WebRequest -Uri $url -UseBasicParsing | Select-Object -ExpandProperty Content
-Invoke-Expression $script -ArgumentList @('-ProjectPath', 'C:\exact\path\to\.claude')
+├── install.ps1        설치 + 설정 자동 등록
+├── update.ps1         업데이트
+├── notify.ps1         알림 표시
+├── codex-bridge.vbs   Codex 연동 브릿지
+└── README.md
 ```
 
 ## 라이선스

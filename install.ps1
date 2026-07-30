@@ -1,139 +1,195 @@
 [CmdletBinding()]
 param(
-    [string]$DestinationPath = "C:\AI-Notifier",
-    [string]$ProjectPath = ""
+    [string]$DestinationPath = "C:\AI-Notifier"
 )
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "AI-Notifier 설치를 시작합니다..." -ForegroundColor Green
-
 $repo = "yunjae305/AI_ALERT"
 $branch = "main"
+$baseUrl = "https://raw.githubusercontent.com/$repo/$branch"
 
-# GitHub에서 최신 파일 다운로드
-Write-Host "GitHub에서 최신 파일을 다운로드 중..." -ForegroundColor Cyan
+Write-Host ""
+Write-Host "AI-Notifier 설치를 시작합니다..." -ForegroundColor Green
+Write-Host ""
+
+# ---------------------------------------------------------------
+# 1. 파일 다운로드
+# ---------------------------------------------------------------
+$files = @("notify.ps1", "codex-bridge.vbs", "update.ps1", "README.md")
 
 $tempDir = Join-Path $env:TEMP "AI-Notifier-install"
-if (Test-Path -Path $tempDir) {
-    Remove-Item -Path $tempDir -Recurse -Force
+if (Test-Path -LiteralPath $tempDir) {
+    Remove-Item -LiteralPath $tempDir -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
 
-# 필요한 파일들 다운로드
-$files = @("codex-bridge.vbs", "notify.ps1", "README.md")
-$baseUrl = "https://raw.githubusercontent.com/$repo/$branch"
-
 foreach ($file in $files) {
     try {
-        $url = "$baseUrl/$file"
-        $outFile = Join-Path $tempDir $file
-
-        Invoke-WebRequest -Uri $url -OutFile $outFile -UseBasicParsing
-        Write-Host "✓ 다운로드: $file" -ForegroundColor Green
+        Invoke-WebRequest -Uri "$baseUrl/$file" `
+            -OutFile (Join-Path $tempDir $file) -UseBasicParsing
+        Write-Host "  다운로드: $file" -ForegroundColor Green
     }
     catch {
-        Write-Host "✗ 다운로드 실패: $file - $_" -ForegroundColor Red
+        Write-Host "  다운로드 실패: $file" -ForegroundColor Red
+        Write-Host "  $($_.Exception.Message)" -ForegroundColor Red
         exit 1
     }
 }
 
-# 설치 디렉토리 생성
-if (-not (Test-Path -Path $DestinationPath)) {
+if (-not (Test-Path -LiteralPath $DestinationPath)) {
     New-Item -ItemType Directory -Force -Path $DestinationPath | Out-Null
-    Write-Host "✓ 설치 디렉토리 생성: $DestinationPath" -ForegroundColor Green
 }
 
-# 파일 복사
 foreach ($file in $files) {
-    $source = Join-Path $tempDir $file
-    $dest = Join-Path $DestinationPath $file
-    Copy-Item -Path $source -Destination $dest -Force
+    Copy-Item -LiteralPath (Join-Path $tempDir $file) `
+        -Destination (Join-Path $DestinationPath $file) -Force
 }
 
-# update.ps1 다운로드
+Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host "  설치 경로: $DestinationPath" -ForegroundColor Cyan
+Write-Host ""
+
+$notifyScript = Join-Path $DestinationPath "notify.ps1"
+$codexBridge = Join-Path $DestinationPath "codex-bridge.vbs"
+
+# ---------------------------------------------------------------
+# 2. Claude Code 설정 (~/.claude/settings.json)
+# ---------------------------------------------------------------
+$claudeDir = Join-Path $env:USERPROFILE ".claude"
+$claudeSettings = Join-Path $claudeDir "settings.json"
+
 try {
-    $updateUrl = "$baseUrl/update.ps1"
-    $updateFile = Join-Path $DestinationPath "update.ps1"
-    Invoke-WebRequest -Uri $updateUrl -OutFile $updateFile -UseBasicParsing
-    Write-Host "✓ 다운로드: update.ps1" -ForegroundColor Green
-}
-catch {
-    Write-Host "⚠ update.ps1 다운로드 실패 (무시됨)" -ForegroundColor Yellow
-}
-
-# .claude 디렉토리
-$claudeDir = Join-Path $DestinationPath ".claude"
-if (-not (Test-Path -Path $claudeDir)) {
-    New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
-}
-
-# settings.local.json 다운로드 (있으면)
-try {
-    $settingsUrl = "$baseUrl/.claude/settings.local.json"
-    $settingsDest = Join-Path $claudeDir "settings.local.json"
-
-    if (Test-Path -Path $settingsDest) {
-        $backupPath = "$settingsDest.backup"
-        Copy-Item -Path $settingsDest -Destination $backupPath -Force
-        Write-Host "✓ 기존 설정 백업: $backupPath" -ForegroundColor Yellow
+    if (-not (Test-Path -LiteralPath $claudeDir)) {
+        New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
     }
 
-    Invoke-WebRequest -Uri $settingsUrl -OutFile $settingsDest -UseBasicParsing
-    Write-Host "✓ 다운로드: settings.local.json" -ForegroundColor Green
-}
-catch {
-    Write-Host "⚠ settings.local.json 다운로드 실패 (무시됨)" -ForegroundColor Yellow
-}
+    $settings = $null
 
-# 임시 디렉토리 정리
-Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $claudeSettings) {
+        Copy-Item -LiteralPath $claudeSettings `
+            -Destination "$claudeSettings.backup" -Force
 
-Write-Host "`n설치 완료!" -ForegroundColor Green
-Write-Host "설치 경로: $DestinationPath" -ForegroundColor Cyan
+        $raw = Get-Content -LiteralPath $claudeSettings -Raw -Encoding UTF8
 
-# Claude Code 설정 자동 수정
-if (-not [string]::IsNullOrWhiteSpace($ProjectPath)) {
-    Write-Host "`nClaude Code 설정을 자동으로 수정 중..." -ForegroundColor Cyan
-
-    $claudeSettingsPath = Join-Path $ProjectPath "settings.json"
-    if (-not (Test-Path -Path $claudeSettingsPath)) {
-        $claudeSettingsPath = Join-Path $ProjectPath ".claude" "settings.json"
+        if (-not [string]::IsNullOrWhiteSpace($raw)) {
+            $settings = $raw | ConvertFrom-Json
+        }
     }
 
-    if (Test-Path -Path $claudeSettingsPath) {
-        try {
-            $settings = Get-Content -Path $claudeSettingsPath -Raw | ConvertFrom-Json
+    if ($null -eq $settings) {
+        $settings = New-Object PSObject
+    }
 
-            if ($null -eq $settings.hooks) {
-                $settings | Add-Member -NotePropertyName "hooks" -NotePropertyValue @{}
-            }
+    $command = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File "' +
+               $notifyScript + '" -Source Claude'
 
-            $notifyPath = "$DestinationPath\notify.ps1" -replace '\\', '\\'
-            $settings.hooks | Add-Member -NotePropertyName "on-stop" `
-                -NotePropertyValue "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $notifyPath -Source Claude" `
-                -Force
+    function New-HookEntry {
+        param([string]$Matcher)
 
-            $settings | ConvertTo-Json -Depth 10 | Set-Content -Path $claudeSettingsPath -Encoding UTF8
-            Write-Host "✓ Claude Code 설정 업데이트 완료" -ForegroundColor Green
+        $hook = [ordered]@{
+            type    = "command"
+            command = $command
+            timeout = 10
         }
-        catch {
-            Write-Host "⚠ Claude Code 설정 수정 실패: $_" -ForegroundColor Yellow
+
+        $entry = [ordered]@{}
+
+        if (-not [string]::IsNullOrWhiteSpace($Matcher)) {
+            $entry["matcher"] = $Matcher
         }
+
+        $entry["hooks"] = @($hook)
+
+        return $entry
+    }
+
+    $hooks = [ordered]@{
+        Stop              = @((New-HookEntry))
+        PermissionRequest = @((New-HookEntry))
+        Elicitation       = @((New-HookEntry))
+        StopFailure       = @((New-HookEntry))
+        Notification      = @(
+            (New-HookEntry -Matcher "agent_needs_input"),
+            (New-HookEntry -Matcher "agent_completed")
+        )
+    }
+
+    $settings | Add-Member -NotePropertyName "hooks" `
+        -NotePropertyValue $hooks -Force
+
+    $settings | ConvertTo-Json -Depth 20 |
+        Set-Content -LiteralPath $claudeSettings -Encoding UTF8
+
+    Write-Host "  Claude Code 설정 완료" -ForegroundColor Green
+    Write-Host "  $claudeSettings" -ForegroundColor DarkGray
+}
+catch {
+    Write-Host "  Claude Code 설정 실패: $($_.Exception.Message)" -ForegroundColor Red
+}
+
+Write-Host ""
+
+# ---------------------------------------------------------------
+# 3. Codex 설정 (~/.codex/config.toml)
+# ---------------------------------------------------------------
+$codexDir = Join-Path $env:USERPROFILE ".codex"
+$codexConfig = Join-Path $codexDir "config.toml"
+
+try {
+    if (-not (Test-Path -LiteralPath $codexDir)) {
+        Write-Host "  Codex가 설치되어 있지 않아 건너뜁니다." -ForegroundColor DarkGray
     }
     else {
-        Write-Host "⚠ Claude Code 설정 파일을 찾을 수 없습니다" -ForegroundColor Yellow
-        Write-Host "   경로: $claudeSettingsPath" -ForegroundColor Yellow
+        $notifyBlock = "notify = [" + [Environment]::NewLine +
+                       '  "wscript.exe",' + [Environment]::NewLine +
+                       '  "' + ($codexBridge -replace '\\', '\\') + '"' +
+                       [Environment]::NewLine + "]"
+
+        if (Test-Path -LiteralPath $codexConfig) {
+            Copy-Item -LiteralPath $codexConfig `
+                -Destination "$codexConfig.backup" -Force
+
+            $toml = Get-Content -LiteralPath $codexConfig -Raw -Encoding UTF8
+
+            # 기존 notify 항목이 있으면 교체, 없으면 파일 맨 앞에 추가한다.
+            # notify 는 최상위 키이므로 첫 [table] 헤더보다 앞에 있어야 한다.
+            $pattern = '(?ms)^\s*notify\s*=\s*(\[.*?\]|.*?$)'
+
+            if ($toml -match $pattern) {
+                $toml = [regex]::Replace($toml, $pattern, $notifyBlock, 1)
+            }
+            else {
+                $toml = $notifyBlock + [Environment]::NewLine +
+                        [Environment]::NewLine + $toml
+            }
+
+            Set-Content -LiteralPath $codexConfig -Value $toml -Encoding UTF8
+        }
+        else {
+            Set-Content -LiteralPath $codexConfig -Value $notifyBlock -Encoding UTF8
+        }
+
+        Write-Host "  Codex 설정 완료" -ForegroundColor Green
+        Write-Host "  $codexConfig" -ForegroundColor DarkGray
     }
 }
-else {
-    Write-Host "`n📝 Claude Code 설정:" -ForegroundColor Yellow
-    Write-Host "아래를 .claude/settings.json 또는 .claude/settings.local.json에 추가하세요:" -ForegroundColor Cyan
-    Write-Host "`"hooks`": {" -ForegroundColor Gray
-    Write-Host "  `"on-stop`": `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File $DestinationPath\notify.ps1 -Source Claude`"" -ForegroundColor Gray
-    Write-Host "}" -ForegroundColor Gray
+catch {
+    Write-Host "  Codex 설정 실패: $($_.Exception.Message)" -ForegroundColor Red
 }
 
-Write-Host "`n다음 단계:" -ForegroundColor Yellow
-Write-Host "1. Codex와 연동되었는지 테스트하세요"
-Write-Host "2. 업데이트: .\update.ps1" -ForegroundColor Cyan
+# ---------------------------------------------------------------
+# 4. 완료
+# ---------------------------------------------------------------
+Write-Host ""
+Write-Host "설치가 완료되었습니다." -ForegroundColor Green
+Write-Host ""
+Write-Host "Claude Code / Codex 를 재시작하면 알림이 동작합니다." -ForegroundColor Yellow
+Write-Host ""
+Write-Host "테스트:" -ForegroundColor Yellow
+Write-Host "  & `"$notifyScript`" -Source Claude" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "업데이트:" -ForegroundColor Yellow
+Write-Host "  & `"$DestinationPath\update.ps1`"" -ForegroundColor Cyan
+Write-Host ""

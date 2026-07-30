@@ -151,16 +151,25 @@ function Show-AINotification {
     $severity = [string](Get-PropertyValue -Object $EventData -Name "severity" -Default "info")
     $compact = [bool](Get-PropertyValue -Object $EventData -Name "compact" -Default $false)
 
+    # 본문이 없는 알림은 제목만 보여주므로 더 낮은 창을 쓴다.
+    $hasMessage = -not $compact -and -not [string]::IsNullOrWhiteSpace($message)
+
     $form = New-Object System.Windows.Forms.Form
+    $form.Width = 320
 
     if ($compact) {
-        $form.Width = 280
-        $form.Height = 70
+        $form.Height = 68
+    }
+    elseif ($hasMessage) {
+        $form.Height = 116
     }
     else {
-        $form.Width = 340
-        $form.Height = 100
+        $form.Height = 74
     }
+
+    $contentLeft = 20
+    $contentWidth = $form.Width - $contentLeft - 16
+
     $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
     $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
     $form.ShowInTaskbar = $false
@@ -191,26 +200,26 @@ function Show-AINotification {
 
     $titleLabel = New-Object System.Windows.Forms.Label
 
+    $titleLabel.Left = $contentLeft
+    $titleLabel.Width = $contentWidth
+    $titleLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $titleLabel.AutoEllipsis = $true
+
     if ($compact) {
-        $titleLabel.Left = 22
-        $titleLabel.Top = 23
-        $titleLabel.Width = 285
-        $titleLabel.Height = 36
-        $titleLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+        $titleLabel.Top = 16
+        $titleLabel.Height = 32
         $titleLabel.Font = New-Object System.Drawing.Font(
             "Segoe UI",
-            14,
+            12,
             [System.Drawing.FontStyle]::Bold
         )
     }
     else {
-        $titleLabel.Left = 20
-        $titleLabel.Top = 16
-        $titleLabel.Width = 400
-        $titleLabel.Height = 29
+        $titleLabel.Top = 14
+        $titleLabel.Height = 26
         $titleLabel.Font = New-Object System.Drawing.Font(
             "Segoe UI",
-            12,
+            11,
             [System.Drawing.FontStyle]::Bold
         )
     }
@@ -224,26 +233,32 @@ function Show-AINotification {
     $hintLabel = $null
 
     if (-not $compact) {
-        $messageLabel = New-Object System.Windows.Forms.Label
-        $messageLabel.Left = 20
-        $messageLabel.Top = 53
-        $messageLabel.Width = 400
-        $messageLabel.Height = 63
-        $messageLabel.Text = $message
-        $messageLabel.ForeColor = [System.Drawing.Color]::FromArgb(218, 220, 224)
-        $messageLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-        $messageLabel.AutoEllipsis = $true
+        $hintTop = 46
+
+        if ($hasMessage) {
+            $messageLabel = New-Object System.Windows.Forms.Label
+            $messageLabel.Left = $contentLeft
+            $messageLabel.Top = 42
+            $messageLabel.Width = $contentWidth
+            $messageLabel.Height = 44
+            $messageLabel.Text = $message
+            $messageLabel.ForeColor = [System.Drawing.Color]::FromArgb(218, 220, 224)
+            $messageLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+            $messageLabel.AutoEllipsis = $true
+
+            $form.Controls.Add($messageLabel)
+            $hintTop = 90
+        }
 
         $hintLabel = New-Object System.Windows.Forms.Label
-        $hintLabel.Left = 20
-        $hintLabel.Top = 126
-        $hintLabel.Width = 400
-        $hintLabel.Height = 18
+        $hintLabel.Left = $contentLeft
+        $hintLabel.Top = $hintTop
+        $hintLabel.Width = $contentWidth
+        $hintLabel.Height = 16
         $hintLabel.Text = "클릭하면 닫힙니다."
         $hintLabel.ForeColor = [System.Drawing.Color]::FromArgb(154, 160, 166)
         $hintLabel.Font = New-Object System.Drawing.Font("Segoe UI", 8)
 
-        $form.Controls.Add($messageLabel)
         $form.Controls.Add($hintLabel)
     }
 
