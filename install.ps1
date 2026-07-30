@@ -200,8 +200,8 @@ Write-Host ""
 Write-Host "Claude Code / Codex 를 재시작하면 알림이 동작합니다." -ForegroundColor Yellow
 Write-Host ""
 Write-Host "테스트:" -ForegroundColor Yellow
-Write-Host "  & `"$notifyScript`" -Source Claude" -ForegroundColor Cyan
+Write-Host "  powershell -NoProfile -ExecutionPolicy Bypass -File `"$notifyScript`" -Source Claude" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "업데이트:" -ForegroundColor Yellow
-Write-Host "  & `"$DestinationPath\update.ps1`"" -ForegroundColor Cyan
+Write-Host "  powershell -NoProfile -ExecutionPolicy Bypass -File `"$DestinationPath\update.ps1`"" -ForegroundColor Cyan
 Write-Host ""
