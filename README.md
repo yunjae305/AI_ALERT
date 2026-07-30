@@ -7,7 +7,7 @@ Claude Code / Codex 가 응답을 마치거나 입력을 기다릴 때 데스크
 PowerShell 을 열고 아래 한 줄을 붙여넣으세요.
 
 ```powershell
-irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 | iex
+iex (irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1).TrimStart([char]0xFEFF)
 ```
 
 > 실행 정책(ExecutionPolicy)을 바꿀 필요가 없습니다. 다운로드한 파일이 아니라
@@ -25,7 +25,7 @@ irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 | iex
 다른 경로에 설치하려면:
 
 ```powershell
-$i = [scriptblock]::Create((irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1))
+$i = [scriptblock]::Create((irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1).TrimStart([char]0xFEFF))
 & $i -DestinationPath "D:\Tools\AI-Notifier"
 ```
 
