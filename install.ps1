@@ -48,6 +48,18 @@ foreach ($file in $files) {
 
 Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 
+# codex-bridge.vbs 는 notify.ps1 경로를 내부에 들고 있으므로
+# 기본 경로가 아닌 곳에 설치하면 그 경로를 바꿔 써야 한다.
+if ($DestinationPath -ne "C:\AI-Notifier") {
+    $bridgePath = Join-Path $DestinationPath "codex-bridge.vbs"
+    $bridge = Get-Content -LiteralPath $bridgePath -Raw -Encoding UTF8
+    $bridge = $bridge.Replace(
+        'C:\AI-Notifier\notify.ps1',
+        (Join-Path $DestinationPath "notify.ps1")
+    )
+    Set-Content -LiteralPath $bridgePath -Value $bridge -Encoding UTF8
+}
+
 Write-Host "  설치 경로: $DestinationPath" -ForegroundColor Cyan
 Write-Host ""
 

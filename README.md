@@ -4,13 +4,14 @@ Claude Code / Codex 가 응답을 마치거나 입력을 기다릴 때 데스크
 
 ## 설치
 
-PowerShell 을 열고 아래 3줄을 그대로 붙여넣으세요.
+PowerShell 을 열고 아래 한 줄을 붙여넣으세요.
 
 ```powershell
-$p = "$env:TEMP\ai-notifier-install.ps1"
-Invoke-WebRequest 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1' -OutFile $p -UseBasicParsing
-& $p
+irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 | iex
 ```
+
+> 실행 정책(ExecutionPolicy)을 바꿀 필요가 없습니다. 다운로드한 파일이 아니라
+> 문자열을 바로 실행하므로 `Restricted` 상태에서도 그대로 동작합니다.
 
 설치 스크립트가 자동으로 처리하는 것:
 
@@ -24,20 +25,22 @@ Invoke-WebRequest 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/ins
 다른 경로에 설치하려면:
 
 ```powershell
-& $p -DestinationPath "D:\Tools\AI-Notifier"
+$p = "$env:TEMP\ai-notifier-install.ps1"
+irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 -OutFile $p
+powershell -NoProfile -ExecutionPolicy Bypass -File $p -DestinationPath "D:\Tools\AI-Notifier"
 ```
 
 ## 업데이트
 
 ```powershell
-& "C:\AI-Notifier\update.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Notifier\update.ps1"
 ```
 
 ## 테스트
 
 ```powershell
-& "C:\AI-Notifier\notify.ps1" -Source Claude
-& "C:\AI-Notifier\notify.ps1" -Source Codex
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Notifier\notify.ps1" -Source Claude
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Notifier\notify.ps1" -Source Codex
 ```
 
 ## 등록되는 설정
@@ -102,13 +105,17 @@ Get-Content "$env:LOCALAPPDATA\AI-Notifier\events.log" -Tail 20
 Test-Path "C:\AI-Notifier\notify.ps1"
 
 # 2. 직접 실행해보기 (창이 떠야 정상)
-& "C:\AI-Notifier\notify.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Notifier\notify.ps1"
 
 # 3. 훅이 등록됐는지
 (Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw | ConvertFrom-Json).hooks.Stop
 ```
 
-> `.\notify.ps1` 은 현재 폴더에 파일이 있을 때만 동작합니다. 다른 폴더에서는 `& "C:\AI-Notifier\notify.ps1"` 처럼 전체 경로를 쓰세요.
+`... 스크립트를 실행할 수 없으므로 ... 로드할 수 없습니다` 오류가 나면 실행 정책 때문입니다.
+위처럼 `powershell -NoProfile -ExecutionPolicy Bypass -File` 을 앞에 붙여 실행하세요.
+훅과 Codex 브릿지는 이미 이 옵션을 포함하고 있어 별도 설정이 필요 없습니다.
+
+> `.\notify.ps1` 은 현재 폴더에 파일이 있을 때만 동작합니다. 다른 폴더에서는 전체 경로를 쓰세요.
 
 ## 파일 구조
 
