@@ -27,7 +27,8 @@ catch {
 
 # Run it as a script block, not a file. A downloaded .ps1 is blocked by the
 # default Restricted execution policy; a script block built from a string
-# is not.
-$installer = [scriptblock]::Create($code)
+# is not. A leading BOM would be parsed as part of the first token, so drop
+# it if the response carries one.
+$installer = [scriptblock]::Create($code.TrimStart([char]0xFEFF))
 
 & $installer -DestinationPath $InstallPath

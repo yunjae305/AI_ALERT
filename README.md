@@ -25,9 +25,8 @@ irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 | iex
 다른 경로에 설치하려면:
 
 ```powershell
-$p = "$env:TEMP\ai-notifier-install.ps1"
-irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 -OutFile $p
-powershell -NoProfile -ExecutionPolicy Bypass -File $p -DestinationPath "D:\Tools\AI-Notifier"
+$i = [scriptblock]::Create((irm https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1))
+& $i -DestinationPath "D:\Tools\AI-Notifier"
 ```
 
 ## 업데이트
@@ -73,8 +72,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\AI-Notifier\notify.ps1" 
 
 ```toml
 notify = [
-  "wscript.exe",
-  "C:\\AI-Notifier\\codex-bridge.vbs"
+  "powershell.exe",
+  "-NoProfile",
+  "-ExecutionPolicy", "Bypass",
+  "-STA",
+  "-WindowStyle", "Hidden",
+  "-File", "C:\\AI-Notifier\\notify.ps1",
+  "-Source", "Codex",
+  "-Payload"
 ]
 ```
 
@@ -124,7 +129,6 @@ C:\AI-Notifier\
 ├── install.ps1        설치 + 설정 자동 등록
 ├── update.ps1         업데이트
 ├── notify.ps1         알림 표시
-├── codex-bridge.vbs   Codex 연동 브릿지
 └── README.md
 ```
 
