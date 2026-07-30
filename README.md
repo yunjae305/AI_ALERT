@@ -4,16 +4,29 @@ Claude Code와 Codex 완료 알림을 데스크톱에 표시하는 윈도우 알
 
 ## 빠른 설치
 
-### PowerShell에서 한 줄로 설치:
+### 방법 1: PowerShell (권장)
+
+PowerShell을 관리자로 실행 후:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1"
+$url = 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1'
+$script = Invoke-WebRequest -Uri $url -UseBasicParsing | Select-Object -ExpandProperty Content
+Invoke-Expression $script
 ```
 
-또는 다른 경로에 설치:
+### 방법 2: 다른 경로에 설치
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1 -OutFile $env:TEMP\install.ps1; & $env:TEMP\install.ps1 -DestinationPath 'D:\MyApps\AI-Notifier'"
+$url = 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1'
+$script = Invoke-WebRequest -Uri $url -UseBasicParsing | Select-Object -ExpandProperty Content
+$script | Invoke-Expression -ArgumentList @('-DestinationPath', 'D:\MyApps\AI-Notifier')
+```
+
+### 방법 3: 직접 스크립트 다운로드
+
+```powershell
+Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/yunjae305/AI_ALERT/main/install.ps1' -OutFile 'install.ps1' -UseBasicParsing
+.\install.ps1
 ```
 
 ## 설치 후 설정
